@@ -1,0 +1,141 @@
+
+services:
+  # Databases
+  borrower-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: borrower
+      POSTGRES_PASSWORD: borrower
+      POSTGRES_DB: borrowerdb
+    ports: ["5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U borrower -d borrowerdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  scoring-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: scoring
+      POSTGRES_PASSWORD: scoring
+      POSTGRES_DB: scoringdb
+    ports: ["5434:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scoring -d scoringdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  loan-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: loan
+      POSTGRES_PASSWORD: loan
+      POSTGRES_DB: loandb
+    ports: ["5435:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loan -d loandb"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  payment-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: payment
+      POSTGRES_PASSWORD: payment
+      POSTGRES_DB: paymentdb
+    ports: ["5436:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment -d paymentdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Services
+  borrower-service:
+    build: ./services/borrower-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      JWT_SECRET: "change-me-demo-secret"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://borrower-db:5432/borrowerdb"
+      SPRING_DATASOURCE_USERNAME: "borrower"
+      SPRING_DATASOURCE_PASSWORD: "borrower"
+    ports: ["8081:8080"]
+    depends_on:
+      borrower-db:
+        condition: service_healthy
+
+  scoring-service:
+    build: ./services/scoring-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      JWT_SECRET: "change-me-demo-secret"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://scoring-db:5432/scoringdb"
+      SPRING_DATASOURCE_USERNAME: "scoring"
+      SPRING_DATASOURCE_PASSWORD: "scoring"
+    ports: ["8082:8080"]
+    depends_on:
+      scoring-db:
+        condition: service_healthy
+
+  loan-service:
+    build: ./services/loan-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      JWT_SECRET: "change-me-demo-secret"
+      SCORING_URL: "http://scoring-service:8080"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://loan-db:5432/loandb"
+      SPRING_DATASOURCE_USERNAME: "loan"
+      SPRING_DATASOURCE_PASSWORD: "loan"
+    ports: ["8083:8080"]
+    depends_on:
+      loan-db:
+        condition: service_healthy
+      scoring-service:
+        condition: service_started
+
+  payment-service:
+    build: ./services/payment-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      JWT_SECRET: "change-me-demo-secret"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://payment-db:5432/paymentdb"
+      SPRING_DATASOURCE_USERNAME: "payment"
+      SPRING_DATASOURCE_PASSWORD: "payment"
+      LOAN_URL: "http://loan-service:8080"
+    ports: ["8084:8080"]
+    depends_on:
+      payment-db:
+        condition: service_healthy
+      loan-service:
+        condition: service_started
+
+  # Prometheus (basic scrape config)
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+    depends_on:
+      - borrower-service
+      - scoring-service
+      - loan-service
+      - payment-service
+
+  # Frontend
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_BORROWER: "http://localhost:8081"
+      VITE_API_SCORING: "http://localhost:8082"
+      VITE_API_LOAN: "http://localhost:8083"
+      VITE_API_PAYMENT: "http://localhost:8084"
+      VITE_DEMO_JWT: "demo-token"
+    ports: ["3000:3000"]
+    depends_on:
+      - borrower-service
+      - loan-service
+      - payment-service
+      - scoring-service
