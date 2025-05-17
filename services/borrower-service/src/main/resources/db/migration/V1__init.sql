@@ -1,0 +1,7 @@
+
+CREATE TABLE IF NOT EXISTS borrower (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    ssn_masked VARCHAR(32) NOT NULL
+);
