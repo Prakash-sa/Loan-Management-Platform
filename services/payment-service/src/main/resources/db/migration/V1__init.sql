@@ -1,0 +1,7 @@
+
+CREATE TABLE IF NOT EXISTS payment (
+    id BIGSERIAL PRIMARY KEY,
+    loan_id BIGINT NOT NULL,
+    amount NUMERIC(14,2) NOT NULL,
+    paid_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
